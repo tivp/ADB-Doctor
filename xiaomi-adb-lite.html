@@ -1671,7 +1671,34 @@
       { id: "clock_sec", ns: "secure", key: "clock_seconds", value: "1", tweakValue: "1", factoryValue: "__DELETE__", fallbackOrig: "0", options: [{ v: "1", label: "Mostrar" }, { v: "__DELETE__", label: "Fábrica (ocultos)" }], name: "Segundos en el reloj", desc: "Formato HH:MM:SS en la barra de estado.", checked: false },
       { id: "no_charge_snd", ns: "global", key: "charging_sounds_enabled", value: "0", tweakValue: "0", factoryValue: "__DELETE__", fallbackOrig: "1", options: [{ v: "0", label: "Silenciar" }, { v: "__DELETE__", label: "Fábrica (activado)" }], name: "Sonido al conectar cargador", desc: "Efecto de audio al enchufar el cable.", checked: false },
       { id: "split_any", ns: "global", key: "force_resizable_activities", value: "1", tweakValue: "1", factoryValue: "__DELETE__", fallbackOrig: "0", options: [{ v: "1", label: "Forzar en todas" }, { v: "__DELETE__", label: "Fábrica (desactivada)" }], name: "Pantalla dividida forzada", desc: "Multiventana en apps que la bloquean.", checked: false },
-      { id: "clean_bar", ns: "secure", key: "icon_blacklist", value: "rotate,headset,nfc,volte,ims,alarm_clock", tweakValue: "rotate,headset,nfc,volte,ims,alarm_clock", factoryValue: "__DELETE__", fallbackOrig: "", options: [{ v: "rotate,headset,nfc,volte,ims,alarm_clock", label: "Ocultar iconos" }, { v: "__DELETE__", label: "Fábrica (todos visibles)" }], name: "Iconos fijos de la barra", desc: "Rotación, NFC, auriculares, VoLTE y alarma.", checked: false }
+      { id: "clean_bar", ns: "secure", key: "icon_blacklist", value: "rotate,headset,nfc,volte,ims,alarm_clock", tweakValue: "rotate,headset,nfc,volte,ims,alarm_clock", factoryValue: "__DELETE__", fallbackOrig: "", options: [{ v: "rotate,headset,nfc,volte,ims,alarm_clock", label: "Ocultar iconos" }, { v: "__DELETE__", label: "Fábrica (todos visibles)" }], name: "Iconos fijos de la barra", desc: "Rotación, NFC, auriculares, VoLTE y alarma.", checked: false },
+      {
+        id: "nav_home_btn",
+        ns: "system",
+        key: "long_press_home_key",
+        multiKeys: [
+          { ns: "system", key: "long_press_home_key" },
+          { ns: "secure", key: "assist_long_press_home_enabled" },
+          { ns: "secure", key: "search_long_press_home_enabled" }
+        ],
+        value: "none",
+        tweakValue: "none",
+        factoryValue: "factory",
+        fallbackOrig: null,
+        options: [
+          { v: "assistant", label: "Asistente" },
+          { v: "factory", label: "Inicio (Fábrica)" },
+          { v: "none", label: "Nada" }
+        ],
+        customCmds: {
+          assistant: 'ok=0; settings put system long_press_home_key launch_google_search 2>&1 && ok=1; settings put secure assist_long_press_home_enabled 1 2>&1 && ok=1; settings put secure search_long_press_home_enabled 1 2>&1 && ok=1; [ $ok -eq 1 ] && echo "VIA:setting-ok"',
+          factory: 'ok=0; settings delete system long_press_home_key 2>&1 && ok=1; settings delete secure assist_long_press_home_enabled 2>&1 && ok=1; settings delete secure search_long_press_home_enabled 2>&1 && ok=1; [ $ok -eq 1 ] && echo "VIA:setting-ok"',
+          none: 'ok=0; settings put system long_press_home_key none 2>&1 && ok=1; settings put secure assist_long_press_home_enabled 0 2>&1 && ok=1; settings put secure search_long_press_home_enabled 0 2>&1 && ok=1; [ $ok -eq 1 ] && echo "VIA:setting-ok"'
+        },
+        name: "Botón Inicio (pulsación larga)",
+        desc: "Acción al mantener el círculo (Atrás · Inicio · Recientes).",
+        checked: false
+      }
     ];
 
     const MAINT_TASKS = [
@@ -3812,17 +3839,20 @@
       }
       const buildSettingOp = item => {
         const optLabel = (item.options.find(o => o.v === item.value) || {}).label || item.value;
-        const applyCmd = item.value === "__DELETE__"
-          ? `settings delete ${item.ns} ${item.key} 2>&1 && echo "VIA:setting-ok"`
-          : `settings put ${item.ns} ${item.key} ${item.value} 2>&1 && echo "VIA:setting-ok"`;
+        const applyCmd = item.customCmds && item.customCmds[item.value]
+          ? item.customCmds[item.value]
+          : (item.value === "__DELETE__"
+            ? `settings delete ${item.ns} ${item.key} 2>&1 && echo "VIA:setting-ok"`
+            : `settings put ${item.ns} ${item.key} ${item.value} 2>&1 && echo "VIA:setting-ok"`);
         const isFactory = item.value === item.factoryValue;
         return {
           id: `setting:${item.ns}:${item.key}`,
           label: `${item.name} -> ${optLabel}`,
-          kind: "setting",
+          kind: item.multiKeys ? "multi_setting" : "setting",
           reversibility: "reversible",
           ns: item.ns,
           key: item.key,
+          multiKeys: item.multiKeys || null,
           fallbackOrig: item.fallbackOrig,
           changelogDone: isFactory ? `Se restauró de fábrica: ${item.name}` : `Se configuró ${item.name} (${optLabel})`,
           applyCmd
@@ -3841,6 +3871,13 @@
         if (op.kind === "setting") {
           const cur = (await adb.shell(`settings get ${op.ns} ${op.key}`, 8000, true)).trim();
           state.originals[op.id] = { kind: "setting", reversibility: "reversible", ns: op.ns, key: op.key, value: cur === "null" ? null : cur, fallback: op.fallbackOrig };
+        } else if (op.kind === "multi_setting" && Array.isArray(op.multiKeys)) {
+          const items = [];
+          for (const mk of op.multiKeys) {
+            const cur = (await adb.shell(`settings get ${mk.ns} ${mk.key}`, 8000, true)).trim();
+            items.push({ ns: mk.ns, key: mk.key, value: cur === "null" ? null : cur });
+          }
+          state.originals[op.id] = { kind: "multi_setting", reversibility: "reversible", items };
         } else if (op.kind === "dns") {
           const mode = (await adb.shell("settings get global private_dns_mode", 8000, true)).trim();
           const spec = (await adb.shell("settings get global private_dns_specifier", 8000, true)).trim();
@@ -3955,9 +3992,11 @@
           updateBusyOverlay(`Restaurando (${ri + 1}/${list.length})…`, id);
           const cmd = orig.kind === "setting"
             ? (orig.value === null || orig.value === "" ? `settings delete ${orig.ns} ${orig.key}` : `settings put ${orig.ns} ${orig.key} ${orig.value}`)
-            : orig.kind === "dns"
-              ? (orig.mode === "hostname" && orig.spec ? `settings put global private_dns_mode hostname && settings put global private_dns_specifier ${orig.spec}` : `settings put global private_dns_mode ${orig.mode || "opportunistic"} && settings delete global private_dns_specifier`)
-              : orig.revertCmd;
+            : orig.kind === "multi_setting" && Array.isArray(orig.items)
+              ? orig.items.map(it => (it.value === null || it.value === "" ? `settings delete ${it.ns} ${it.key}` : `settings put ${it.ns} ${it.key} ${it.value}`)).join("; ")
+              : orig.kind === "dns"
+                ? (orig.mode === "hostname" && orig.spec ? `settings put global private_dns_mode hostname && settings put global private_dns_specifier ${orig.spec}` : `settings put global private_dns_mode ${orig.mode || "opportunistic"} && settings delete global private_dns_specifier`)
+                : orig.revertCmd;
           const out = await adb.shell(cmd, 30000);
           const rec = state.changes.find(c => c.id === id);
           if (/SecurityException|Error:|Exception|Failure\b/i.test(out)) { if (rec) { rec.status = "error"; rec.detail = out.slice(0, 180); } }
