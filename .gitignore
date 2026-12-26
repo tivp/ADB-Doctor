@@ -1,0 +1,12 @@
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.tmp
+
+# Local APK backups / archives
+*.apk
+*.apks
+*.xapk
+*.zip
