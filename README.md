@@ -52,7 +52,7 @@
 
 ### ⚙️ Opciones rápidas, DNS y `Configurar como de fábrica`
 - **DNS Privado con latencia en vivo**: selector desplegable con medición real de tiempo de respuesta (`ms`), favicons de proveedores, nombre del servidor DNS y modo **`Automático del sistema`** limpio.
-- **`Botón Inicio (pulsación larga)`**: configura la acción al mantener el círculo de la barra de navegación (`Atrás · Inicio · Recientes`) entre **`Asistente`**, **`Inicio (Fábrica)`** y **`Nada`** (compatible con Xiaomi MIUI/HyperOS y Android moderno, 100% reversible).
+- **`Botón Inicio (pulsación corta y larga)`**: configura la acción del círculo de la barra de navegación (`Atrás · Inicio · Recientes`) entre **`Asistente`**, **`Inicio (Fábrica)`** y **`Nada`**. La pulsación larga funciona en Xiaomi MIUI/HyperOS y Android moderno; la pulsación corta usa `sysui_nav_bar` (compatible con Android 7–9 / ROMs AOSP; limitado en HyperOS y Android 10+), ambas 100% reversibles.
 - **`Configurar como de fábrica`**: revierte los ajustes del sistema intervenidos al comportamiento vanilla de Android (utilizando `settings delete` real y valores de fábrica), junto a los botones **`Limpiar`** y **`Guardar cambios`**.
 
 ### 📲 Notificación visual y vibración en el teléfono

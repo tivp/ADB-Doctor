@@ -1673,6 +1673,28 @@
       { id: "split_any", ns: "global", key: "force_resizable_activities", value: "1", tweakValue: "1", factoryValue: "__DELETE__", fallbackOrig: "0", options: [{ v: "1", label: "Forzar en todas" }, { v: "__DELETE__", label: "Fábrica (desactivada)" }], name: "Pantalla dividida forzada", desc: "Multiventana en apps que la bloquean.", checked: false },
       { id: "clean_bar", ns: "secure", key: "icon_blacklist", value: "rotate,headset,nfc,volte,ims,alarm_clock", tweakValue: "rotate,headset,nfc,volte,ims,alarm_clock", factoryValue: "__DELETE__", fallbackOrig: "", options: [{ v: "rotate,headset,nfc,volte,ims,alarm_clock", label: "Ocultar iconos" }, { v: "__DELETE__", label: "Fábrica (todos visibles)" }], name: "Iconos fijos de la barra", desc: "Rotación, NFC, auriculares, VoLTE y alarma.", checked: false },
       {
+        id: "nav_home_short",
+        ns: "secure",
+        key: "sysui_nav_bar",
+        value: "none",
+        tweakValue: "none",
+        factoryValue: "factory",
+        fallbackOrig: null,
+        options: [
+          { v: "assistant", label: "Asistente" },
+          { v: "factory", label: "Inicio (Fábrica)" },
+          { v: "none", label: "Nada" }
+        ],
+        customCmds: {
+          assistant: "settings put secure sysui_nav_bar 'space,back;key(219:android/17301668);recent,space' 2>&1 && echo \"VIA:setting-ok\"",
+          factory: 'settings delete secure sysui_nav_bar 2>&1 && echo "VIA:setting-ok"',
+          none: "settings put secure sysui_nav_bar 'space,back;space;recent,space' 2>&1 && echo \"VIA:setting-ok\""
+        },
+        name: "Botón Inicio (pulsación corta)",
+        desc: "Clic en el círculo vía sysui_nav_bar (Android 7–9 / AOSP; limitado en HyperOS/Android 10+).",
+        checked: false
+      },
+      {
         id: "nav_home_btn",
         ns: "system",
         key: "long_press_home_key",
@@ -3987,13 +4009,14 @@
       if (!ok) return;
       setBusy(true, "Restaurando ajustes…", "Espera un momento, devolviendo valores originales."); const restored = [];
       try {
+        const qSettingVal = v => /[^a-zA-Z0-9._:/-]/.test(String(v)) ? `'${String(v).replace(/'/g, "'\\''")}'` : String(v);
         for (let ri = 0; ri < list.length; ri++) {
           const { id, orig } = list[ri];
           updateBusyOverlay(`Restaurando (${ri + 1}/${list.length})…`, id);
           const cmd = orig.kind === "setting"
-            ? (orig.value === null || orig.value === "" ? `settings delete ${orig.ns} ${orig.key}` : `settings put ${orig.ns} ${orig.key} ${orig.value}`)
+            ? (orig.value === null || orig.value === "" ? `settings delete ${orig.ns} ${orig.key}` : `settings put ${orig.ns} ${orig.key} ${qSettingVal(orig.value)}`)
             : orig.kind === "multi_setting" && Array.isArray(orig.items)
-              ? orig.items.map(it => (it.value === null || it.value === "" ? `settings delete ${it.ns} ${it.key}` : `settings put ${it.ns} ${it.key} ${it.value}`)).join("; ")
+              ? orig.items.map(it => (it.value === null || it.value === "" ? `settings delete ${it.ns} ${it.key}` : `settings put ${it.ns} ${it.key} ${qSettingVal(it.value)}`)).join("; ")
               : orig.kind === "dns"
                 ? (orig.mode === "hostname" && orig.spec ? `settings put global private_dns_mode hostname && settings put global private_dns_specifier ${orig.spec}` : `settings put global private_dns_mode ${orig.mode || "opportunistic"} && settings delete global private_dns_specifier`)
                 : orig.revertCmd;
