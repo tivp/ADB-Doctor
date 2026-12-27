@@ -1481,7 +1481,10 @@
       <div class="opt-group">
         <div class="opt-group-head">
           <span>Ajustes ocultos</span>
-          <button type="button" class="win-btn sm" id="btnToggleHidden">Marcar todas</button>
+          <div style="display:flex;gap:4px;">
+            <button type="button" class="win-btn sm" id="btnDiagHomeBtn" title="Lee las claves reales del botón Inicio en el móvil conectado">Detectar claves</button>
+            <button type="button" class="win-btn sm" id="btnToggleHidden">Marcar todas</button>
+          </div>
         </div>
         <div id="hiddenList"></div>
       </div>
@@ -1665,6 +1668,31 @@
       { id: "no_ble_scan", ns: "global", key: "ble_scan_always_enabled", value: "0", tweakValue: "0", factoryValue: "1", fallbackOrig: "1", options: [{ v: "0", label: "Desactivar" }, { v: "1", label: "Fábrica (activado)" }], name: "Escaneo Bluetooth en segundo plano", desc: "Búsqueda pasiva BLE con Bluetooth apagado.", checked: false }
     ];
 
+    function buildHomeShortPressCmd(mode) {
+      const head = 'ok=0; sec=0; u="--user 0"; settings get --user 0 global device_provisioned >/dev/null 2>&1 || u=""; run_s() { o=$(settings "$@" 2>&1); if echo "$o" | grep -qiE "SecurityException|Permission Denial|Error:|Exception"; then sec=1; else ok=$((ok+1)); fi; }; ';
+      const body = mode === "assistant"
+        ? "run_s put $u secure sysui_nav_bar 'space,back;key(219:android/17301668);recent,space'; "
+        : mode === "factory"
+          ? 'run_s delete $u secure sysui_nav_bar; '
+          : "run_s put $u secure sysui_nav_bar 'space,back;space;recent,space'; ";
+      const tail = mode === "factory"
+        ? 'if [ $ok -eq 0 ] && [ $sec -eq 1 ]; then echo "FAIL:SecurityException: permiso denegado en sysui_nav_bar"; elif [ $ok -eq 0 ]; then echo "FAIL:No se pudo escribir sysui_nav_bar"; else echo "VIA:setting-ok"; fi'
+        : 'sdk=$(getprop ro.build.version.sdk 2>/dev/null); miui=$(getprop ro.miui.ui.version.name 2>/dev/null); if [ $ok -eq 0 ] && [ $sec -eq 1 ]; then echo "FAIL:SecurityException: permiso denegado en sysui_nav_bar"; elif [ $ok -eq 0 ]; then echo "FAIL:No se pudo escribir sysui_nav_bar"; elif [ -n "$miui" ] || [ "${sdk:-0}" -ge 29 ]; then echo "VIA:nav-short-limited"; else echo "VIA:setting-ok"; fi';
+      return head + body + tail;
+    }
+
+    function buildHomeLongPressCmd(mode) {
+      const head = 'ok=0; sec=0; u="--user 0"; settings get --user 0 global device_provisioned >/dev/null 2>&1 || u=""; run_s() { o=$(settings "$@" 2>&1); if echo "$o" | grep -qiE "SecurityException|Permission Denial|Error:|Exception"; then sec=1; else ok=$((ok+1)); fi; }; ';
+      const gsa = "com.google.android.googlequicksearchbox/com.google.android.voiceinteraction.GsaVoiceInteractionService";
+      const body = mode === "assistant"
+        ? `run_s put $u system long_press_home_key launch_google_search; run_s put $u global long_press_home_key launch_google_search; run_s put $u secure assist_long_press_home_enabled 1; run_s put $u secure search_long_press_home_enabled 0; run_s put $u secure search_press_hold_nav_handle_enabled 0; run_s put $u secure search_all_entrypoints_enabled 1; run_s put $u secure assist_touch_gesture_enabled 1; if pm path com.google.android.googlequicksearchbox >/dev/null 2>&1; then run_s put $u secure assistant ${gsa}; run_s put $u secure voice_interaction_service ${gsa}; cmd role add-role-holder --user 0 android.app.role.ASSISTANT com.google.android.googlequicksearchbox >/dev/null 2>&1; fi; `
+        : mode === "factory"
+          ? 'run_s delete $u system long_press_home_key; run_s delete $u global long_press_home_key; run_s delete $u secure assist_long_press_home_enabled; run_s delete $u secure search_long_press_home_enabled; run_s delete $u secure search_press_hold_nav_handle_enabled; run_s delete $u secure search_all_entrypoints_enabled; run_s delete $u secure assist_touch_gesture_enabled; run_s delete $u secure assistant; run_s delete $u secure voice_interaction_service; pm path com.google.android.googlequicksearchbox >/dev/null 2>&1 && cmd role add-role-holder --user 0 android.app.role.ASSISTANT com.google.android.googlequicksearchbox >/dev/null 2>&1; '
+          : "run_s put $u system long_press_home_key none; run_s put $u global long_press_home_key none; run_s put $u secure assist_long_press_home_enabled 0; run_s put $u secure search_long_press_home_enabled 0; run_s put $u secure search_press_hold_nav_handle_enabled 0; run_s put $u secure search_all_entrypoints_enabled 0; run_s put $u secure assist_touch_gesture_enabled 0; run_s put $u secure assistant ''; run_s put $u secure voice_interaction_service ''; cmd role clear-role-holders --user 0 android.app.role.ASSISTANT >/dev/null 2>&1; ";
+      const tail = 'if [ $ok -gt 0 ] && [ $sec -eq 0 ]; then echo "VIA:home-long-ok"; elif [ $ok -gt 0 ]; then echo "VIA:home-long-partial"; elif [ $sec -eq 1 ]; then echo "FAIL:SecurityException: permiso denegado en ajustes del sistema"; else echo "FAIL:No se pudo modificar el botón Inicio"; fi';
+      return head + body + tail;
+    }
+
     const HIDDEN_SETTINGS = [
       { id: "long_press", ns: "secure", key: "long_press_timeout", value: "300", tweakValue: "300", factoryValue: "__DELETE__", fallbackOrig: "400", options: [{ v: "250", label: "0,25 s (250 ms)" }, { v: "300", label: "0,30 s (300 ms)" }, { v: "__DELETE__", label: "0,40 s (Fábrica)" }], name: "Tiempo de pulsación larga", desc: "Espera al mantener pulsado en menús.", checked: false },
       { id: "bat_pct", ns: "system", key: "status_bar_show_battery_percent", value: "1", tweakValue: "1", factoryValue: "__DELETE__", fallbackOrig: "0", options: [{ v: "1", label: "Mostrar" }, { v: "__DELETE__", label: "Fábrica (sistema)" }], name: "Porcentaje de batería en barra", desc: "Indicador numérico en la barra superior.", checked: false },
@@ -1686,9 +1714,9 @@
           { v: "none", label: "Nada" }
         ],
         customCmds: {
-          assistant: "settings put secure sysui_nav_bar 'space,back;key(219:android/17301668);recent,space' 2>&1 && echo \"VIA:setting-ok\"",
-          factory: 'settings delete secure sysui_nav_bar 2>&1 && echo "VIA:setting-ok"',
-          none: "settings put secure sysui_nav_bar 'space,back;space;recent,space' 2>&1 && echo \"VIA:setting-ok\""
+          assistant: buildHomeShortPressCmd("assistant"),
+          factory: buildHomeShortPressCmd("factory"),
+          none: buildHomeShortPressCmd("none")
         },
         name: "Botón Inicio (pulsación corta)",
         desc: "Clic en el círculo vía sysui_nav_bar (Android 7–9 / AOSP; limitado en HyperOS/Android 10+).",
@@ -1698,10 +1726,17 @@
         id: "nav_home_btn",
         ns: "system",
         key: "long_press_home_key",
+        roleName: "android.app.role.ASSISTANT",
         multiKeys: [
           { ns: "system", key: "long_press_home_key" },
+          { ns: "global", key: "long_press_home_key" },
           { ns: "secure", key: "assist_long_press_home_enabled" },
-          { ns: "secure", key: "search_long_press_home_enabled" }
+          { ns: "secure", key: "search_long_press_home_enabled" },
+          { ns: "secure", key: "search_press_hold_nav_handle_enabled" },
+          { ns: "secure", key: "search_all_entrypoints_enabled" },
+          { ns: "secure", key: "assist_touch_gesture_enabled" },
+          { ns: "secure", key: "assistant" },
+          { ns: "secure", key: "voice_interaction_service" }
         ],
         value: "none",
         tweakValue: "none",
@@ -1713,12 +1748,12 @@
           { v: "none", label: "Nada" }
         ],
         customCmds: {
-          assistant: 'ok=0; settings put system long_press_home_key launch_google_search 2>&1 && ok=1; settings put secure assist_long_press_home_enabled 1 2>&1 && ok=1; settings put secure search_long_press_home_enabled 1 2>&1 && ok=1; [ $ok -eq 1 ] && echo "VIA:setting-ok"',
-          factory: 'ok=0; settings delete system long_press_home_key 2>&1 && ok=1; settings delete secure assist_long_press_home_enabled 2>&1 && ok=1; settings delete secure search_long_press_home_enabled 2>&1 && ok=1; [ $ok -eq 1 ] && echo "VIA:setting-ok"',
-          none: 'ok=0; settings put system long_press_home_key none 2>&1 && ok=1; settings put secure assist_long_press_home_enabled 0 2>&1 && ok=1; settings put secure search_long_press_home_enabled 0 2>&1 && ok=1; [ $ok -eq 1 ] && echo "VIA:setting-ok"'
+          assistant: buildHomeLongPressCmd("assistant"),
+          factory: buildHomeLongPressCmd("factory"),
+          none: buildHomeLongPressCmd("none")
         },
         name: "Botón Inicio (pulsación larga)",
-        desc: "Acción al mantener el círculo (Atrás · Inicio · Recientes).",
+        desc: "Mantener círculo: Xiaomi MIUI/HyperOS + Android 10–16 (incluye Asistente/Circle to Search).",
         checked: false
       }
     ];
@@ -3875,6 +3910,7 @@
           ns: item.ns,
           key: item.key,
           multiKeys: item.multiKeys || null,
+          roleName: item.roleName || null,
           fallbackOrig: item.fallbackOrig,
           changelogDone: isFactory ? `Se restauró de fábrica: ${item.name}` : `Se configuró ${item.name} (${optLabel})`,
           applyCmd
@@ -3899,7 +3935,13 @@
             const cur = (await adb.shell(`settings get ${mk.ns} ${mk.key}`, 8000, true)).trim();
             items.push({ ns: mk.ns, key: mk.key, value: cur === "null" ? null : cur });
           }
-          state.originals[op.id] = { kind: "multi_setting", reversibility: "reversible", items };
+          const origEntry = { kind: "multi_setting", reversibility: "reversible", items };
+          if (op.roleName) {
+            const rh = (await adb.shell(`cmd role get-role-holders --user 0 ${op.roleName} 2>/dev/null`, 8000, true)).trim();
+            origEntry.roleName = op.roleName;
+            origEntry.roleHolders = rh.split(/\s+/).filter(p => /^[a-zA-Z0-9._]+$/.test(p));
+          }
+          state.originals[op.id] = origEntry;
         } else if (op.kind === "dns") {
           const mode = (await adb.shell("settings get global private_dns_mode", 8000, true)).trim();
           const spec = (await adb.shell("settings get global private_dns_specifier", 8000, true)).trim();
@@ -3939,7 +3981,7 @@
       }
 
       setBusy(true, "Enviando al dispositivo…", "Espera un momento, estoy aplicando lo que pediste.");
-      const done = []; let errs = 0;
+      const done = []; let errs = 0; let warnsCount = 0;
       try {
         if (doBackup && pkgOps.length) {
           updateBusyOverlay("Respaldando APKs…", `Creando copia .zip de ${pkgOps.length} app(s) antes de aplicar.`);
@@ -3974,13 +4016,26 @@
             psErr(`${op.label} -> ${rec.detail}`);
           } else {
             rec.status = "confirmado";
-            rec.detail = via === "uninstall-k-fallback"
-              ? "OK (desactivada vía uninstall -k reversible)"
-              : via === "suspend-fallback"
-                ? "OK (suspendida + sin 2do plano)"
-                : via ? `OK (${via})` : "OK";
+            if (via === "nav-short-limited") {
+              rec.detail = "Escrito en sysui_nav_bar, pero Android 10+ / MIUI / HyperOS ignora cambios al toque corto por ADB (usa «Pulsación larga»)";
+              warnsCount++;
+              psWarn(`${op.label} -> ${rec.detail}`);
+            } else if (via === "home-long-partial") {
+              rec.detail = "OK parcial — algunas claves fueron bloqueadas; activa «Depuración USB (Ajustes de seguridad)»";
+              warnsCount++;
+              psWarn(`${op.label} -> ${rec.detail}`);
+            } else if (via === "home-long-ok") {
+              rec.detail = "OK (claves de botón Inicio actualizadas)";
+              psOk(`${op.label} -> ${rec.detail}`);
+            } else {
+              rec.detail = via === "uninstall-k-fallback"
+                ? "OK (desactivada vía uninstall -k reversible)"
+                : via === "suspend-fallback"
+                  ? "OK (suspendida + sin 2do plano)"
+                  : via ? `OK (${via})` : "OK";
+              psOk(`${op.label} -> ${rec.detail}`);
+            }
             done.push(op.changelogDone || op.label);
-            psOk(`${op.label} -> ${rec.detail}`);
           }
           saveState();
         }
@@ -3990,7 +4045,13 @@
           await openPhoneChangelog("¡Todo listo!", "", done);
           if (typeof onApplied === "function") onApplied();
         }
-        showAlert(errs ? `Completado con errores: ${done.length} OK, ${errs} error(es).` : `Listo: ${done.length} cambio(s) aplicado(s) + aviso enviado al móvil.`, errs ? "warn" : "ok");
+        if (errs) {
+          showAlert(`Completado con errores: ${done.length} OK, ${errs} error(es).`, "warn");
+        } else if (warnsCount) {
+          showAlert(`Aplicado con avisos (${warnsCount}): revisa Registro / Historial (en Android 10+/HyperOS usa «Pulsación larga» o activa «Depuración USB - Ajustes de seguridad»).`, "warn");
+        } else {
+          showAlert(`Listo: ${done.length} cambio(s) aplicado(s) + aviso enviado al móvil.`, "ok");
+        }
       } catch (e) {
         psErr("Interrupción USB: " + e.message); showAlert("Error USB: " + e.message, "err");
       } finally { setBusy(false); }
@@ -4010,16 +4071,24 @@
       setBusy(true, "Restaurando ajustes…", "Espera un momento, devolviendo valores originales."); const restored = [];
       try {
         const qSettingVal = v => /[^a-zA-Z0-9._:/-]/.test(String(v)) ? `'${String(v).replace(/'/g, "'\\''")}'` : String(v);
+        const fmtSet = (ns, key, val) => val === null ? `settings delete ${ns} ${key}` : val === "" ? `settings put ${ns} ${key} ''` : `settings put ${ns} ${key} ${qSettingVal(val)}`;
         for (let ri = 0; ri < list.length; ri++) {
           const { id, orig } = list[ri];
           updateBusyOverlay(`Restaurando (${ri + 1}/${list.length})…`, id);
-          const cmd = orig.kind === "setting"
-            ? (orig.value === null || orig.value === "" ? `settings delete ${orig.ns} ${orig.key}` : `settings put ${orig.ns} ${orig.key} ${qSettingVal(orig.value)}`)
+          let cmd = orig.kind === "setting"
+            ? fmtSet(orig.ns, orig.key, orig.value)
             : orig.kind === "multi_setting" && Array.isArray(orig.items)
-              ? orig.items.map(it => (it.value === null || it.value === "" ? `settings delete ${it.ns} ${it.key}` : `settings put ${it.ns} ${it.key} ${qSettingVal(it.value)}`)).join("; ")
+              ? orig.items.map(it => fmtSet(it.ns, it.key, it.value)).join("; ")
               : orig.kind === "dns"
                 ? (orig.mode === "hostname" && orig.spec ? `settings put global private_dns_mode hostname && settings put global private_dns_specifier ${orig.spec}` : `settings put global private_dns_mode ${orig.mode || "opportunistic"} && settings delete global private_dns_specifier`)
                 : orig.revertCmd;
+          if (orig.roleName) {
+            const validHolders = Array.isArray(orig.roleHolders) ? orig.roleHolders.filter(p => /^[a-zA-Z0-9._]+$/.test(p)) : [];
+            const roleCmd = validHolders.length
+              ? validHolders.map(p => `cmd role add-role-holder --user 0 ${orig.roleName} ${p} >/dev/null 2>&1`).join("; ")
+              : `cmd role clear-role-holders --user 0 ${orig.roleName} >/dev/null 2>&1`;
+            cmd = `${cmd}; ${roleCmd}`;
+          }
           const out = await adb.shell(cmd, 30000);
           const rec = state.changes.find(c => c.id === id);
           if (/SecurityException|Error:|Exception|Failure\b/i.test(out)) { if (rec) { rec.status = "error"; rec.detail = out.slice(0, 180); } }
@@ -5294,7 +5363,58 @@
     $("btnMeasureDns").onclick = () => measureDnsLatencies();
     $("btnToggleAnim").onclick = () => { const all = ANIMATIONS.every(x => x.checked); ANIMATIONS.forEach(x => { x.checked = !all; }); renderOptionsLists(); };
     $("btnToggleScreen").onclick = () => { const all = SCREEN_SETTINGS.every(x => x.checked); SCREEN_SETTINGS.forEach(x => { x.checked = !all; }); renderOptionsLists(); };
+    async function diagnoseHomeButtonKeys() {
+      if (isBusyNow) return;
+      if (!deviceConnected && !(await connectDeviceInteractive())) return;
+      setBusy(true, "Detectando claves…", "Leyendo claves reales del botón Inicio en el móvil.");
+      try {
+        const diagCmd = [
+          'echo "mfr=$(getprop ro.product.manufacturer 2>/dev/null)"',
+          'echo "rel=$(getprop ro.build.version.release 2>/dev/null)"',
+          'echo "sdk=$(getprop ro.build.version.sdk 2>/dev/null)"',
+          'echo "miui=$(getprop ro.miui.ui.version.name 2>/dev/null)"',
+          'echo "nav_mode=$(settings get secure navigation_mode 2>/dev/null)"',
+          'echo "force_fsg=$(settings get global force_fsg_nav_bar 2>/dev/null)"',
+          'echo "sysui_nav_bar=$(settings get secure sysui_nav_bar 2>/dev/null)"',
+          'echo "sys_lp_home=$(settings get system long_press_home_key 2>/dev/null)"',
+          'echo "glb_lp_home=$(settings get global long_press_home_key 2>/dev/null)"',
+          'echo "sec_assist_lp=$(settings get secure assist_long_press_home_enabled 2>/dev/null)"',
+          'echo "sec_search_lp=$(settings get secure search_long_press_home_enabled 2>/dev/null)"',
+          'echo "sec_cts_handle=$(settings get secure search_press_hold_nav_handle_enabled 2>/dev/null)"',
+          'echo "sec_all_ep=$(settings get secure search_all_entrypoints_enabled 2>/dev/null)"',
+          'echo "sec_assistant=$(settings get secure assistant 2>/dev/null)"',
+          'echo "role_assistant=$(cmd role get-role-holders --user 0 android.app.role.ASSISTANT 2>/dev/null)"',
+          'echo "---extra---"',
+          '(settings list system 2>/dev/null; settings list global 2>/dev/null; settings list secure 2>/dev/null) | grep -iE "home_key|home_button|long_press_home|assist_long_press" | head -n 20'
+        ].join("; ");
+        const out = await adb.shell(diagCmd, 15000, true);
+        const lines = out.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const kv = {};
+        const extras = [];
+        let inExtra = false;
+        for (const l of lines) {
+          if (l === "---extra---") { inExtra = true; continue; }
+          if (inExtra) { extras.push(l); continue; }
+          const eq = l.indexOf("=");
+          if (eq > 0) kv[l.slice(0, eq)] = l.slice(eq + 1);
+        }
+        const navLabel = kv.nav_mode === "0" ? "3 botones" : kv.nav_mode === "1" ? "2 botones" : kv.nav_mode === "2" ? "Gestos" : (kv.nav_mode || "null");
+        const osTag = `${kv.mfr || "Android"} ${kv.rel || "?"} (SDK ${kv.sdk || "?"}${kv.miui ? ", " + kv.miui : ""})`;
+        const lpVal = kv.sys_lp_home && kv.sys_lp_home !== "null" ? kv.sys_lp_home : (kv.glb_lp_home || "null");
+        const roleVal = kv.role_assistant || "ninguno";
+        psInfo(`Diagnóstico botón Inicio — ${osTag} | Nav: ${navLabel} | sys.long_press_home_key=${kv.sys_lp_home || "null"} | glb.long_press_home_key=${kv.glb_lp_home || "null"} | assist_lp=${kv.sec_assist_lp || "null"} | search_lp=${kv.sec_search_lp || "null"} | cts_handle=${kv.sec_cts_handle || "null"} | all_ep=${kv.sec_all_ep || "null"} | sysui_nav_bar=${kv.sysui_nav_bar || "null"} | role=${roleVal}`);
+        if (extras.length) psInfo(`Claves extra detectadas (${extras.length}): ${extras.join(" | ")}`);
+        showAlert(`Diagnóstico: ${osTag} · Barra: ${navLabel} · Inicio largo: ${lpVal} · Asistente: ${roleVal} (detalle en Registro / Historial).`, "ok");
+      } catch (e) {
+        psErr("Error detectando claves del botón Inicio: " + e.message);
+        showAlert("Error leyendo claves del dispositivo: " + e.message, "err");
+      } finally {
+        setBusy(false);
+      }
+    }
+
     $("btnToggleHidden").onclick = () => { const all = HIDDEN_SETTINGS.every(x => x.checked); HIDDEN_SETTINGS.forEach(x => { x.checked = !all; }); renderOptionsLists(); };
+    $("btnDiagHomeBtn").onclick = () => diagnoseHomeButtonKeys();
     $("btnToggleMaint").onclick = () => { const all = MAINT_TASKS.every(x => x.checked); MAINT_TASKS.forEach(x => { x.checked = !all; }); renderOptionsLists(); };
     $("btnOptFactory").onclick = () => loadFactoryVanillaPreset();
     $("btnOptFactoryClear").onclick = () => clearOptionsSelection();
