@@ -4,6 +4,7 @@
 
 **Monitor forense y gestor de procesos y paquetes Android & Xiaomi vía WebUSB ADB en un solo archivo HTML, inspirado en System Informer.**
 
+[![Abrir Web App](https://img.shields.io/badge/Live%20Web%20App-tivp.github.io%2Fadb--doctor-0078d4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://tivp.github.io/adb-doctor)
 ![Single-File HTML5](https://img.shields.io/badge/Format-Single--File%20HTML5-e34f26?style=for-the-badge&logo=html5&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-0f766e?style=for-the-badge)
 ![WebUSB ADB](https://img.shields.io/badge/Protocol-WebUSB%20ADB-0078d4?style=for-the-badge&logo=usb&logoColor=white)
@@ -72,6 +73,13 @@
   ```bash
   adb kill-server
   ```
+
+### Abrir online (sin instalar nada)
+WebUSB funciona directamente sobre `https://` desde Chrome, Edge o Brave:
+
+```text
+https://tivp.github.io/adb-doctor
+```
 
 ### Ejecutar en local
 WebUSB requiere un contexto seguro (`http://localhost` o `https://`):
