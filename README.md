@@ -37,7 +37,7 @@
 - **Adaptado a escritorio y móvil**: layout compacto `100dvh` usable tanto en PC como en pantallas Android sin desbordamientos.
 
 ### 🛡️ Motor Forense y Detección de Amenazas
-- **Puntuación estilo VirusTotal (0/8 a 8/8)**: 8 motores heurísticos locales + acceso directo para consultar el hash **SHA-256** del APK en VirusTotal.
+- **Puntuación estilo VirusTotal (0/8 a 8/8) + columna `Hybrid-Analysis` (0–100)**: 8 motores heurísticos locales, estimación conductual tipo sandbox y acceso directo para consultar el hash **SHA-256** del APK en VirusTotal o Hybrid-Analysis (incluye sección de configuración de clave API y proxy CORS opcional en `Opciones`).
 - **Heurística por origen y ejecución**: cualquier app instalada **fuera de Google Play Store** se marca automáticamente como **sospechosa**; si además está **en ejecución** (primer o segundo plano), escala inmediatamente a **crítico**.
 - **3 listas comunitarias online sincronizables en vivo**:
   - **AssoEchap Stalkerware** (spyware y watchware conocidos).
