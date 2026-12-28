@@ -127,6 +127,7 @@ npx serve .
 | :--- | :--- |
 | `Ctrl+K` | Enfocar buscador de procesos / paquetes |
 | `Ctrl+I` | Abrir **Información del sistema** |
+| `Ctrl+N` / `Alt+N` | Vista dev del overlay: **Android** → **iPhone** → **Original (PC)** |
 | `F5` | Actualizar lista inmediatamente |
 | `F6` | Activar / pausar actualización automática |
 | `Enter` / Doble clic | Abrir **Propiedades** (detalle y 8 motores tipo VirusTotal) |
