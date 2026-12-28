@@ -37,11 +37,10 @@
 - **Adaptado a escritorio y móvil**: layout compacto `100dvh` usable tanto en PC como en pantallas Android sin desbordamientos.
 
 ### 🛡️ Motor Forense y Detección de Amenazas
-- **3 columnas honestas y separadas (`Heurística`, `VirusTotal` y `Hybrid-Analysis`)**:
-  - **`Heurística` (`0/8` a `8/8`)**: análisis local sin conexión de 8 motores (stalkerware, spyware, adware, origen Play Store, ejecución oculta y permisos).
-  - **`VirusTotal` (API v3 real)**: muestra **`Consultar ↗`** hasta que consultes el hash **SHA-256** del APK o actives tu clave API v3 (`0/67`, **`Sin registro`**, **`Sin proxy`**). Nunca disfraza puntajes locales como detecciones reales.
-  - **`Hybrid-Analysis` (API v2 real)**: muestra **`Consultar ↗`** sin estimaciones falsas; al hacer clic abre **`/search?query=<sha256>`** (evita errores **`404`** cuando la muestra no existe) y solo abre **`/sample/<sha256>`** cuando la API v2 confirma el reporte (`66/100`, `vx_family`, `av_detect`).
-  - **Proxy local Python en 1 clic**: dentro de `Opciones → VirusTotal / Hybrid-Analysis`, el botón **`Copiar proxy local Python`** copia un puente HTTP mínimo (solo librería estándar en `http://127.0.0.1:8787`) para evitar bloqueos CORS manteniendo tus claves API 100% en tu equipo.
+- **Puntuación instantánea sin API (`VirusTotal` `0/8`–`8/8` + `Hybrid-Analysis` `0/100`–`100/100`)**:
+  - **`VirusTotal`**: 8 motores locales sin conexión (stalkerware, spyware, adware, origen Play Store, ejecución oculta y permisos) y enlace directo al reporte web por hash **SHA-256** del APK.
+  - **`Hybrid-Analysis`**: estimación conductual local `0/100`–`100/100` con acceso web directo a `/search?query=<sha256>` (evita errores **`404`** cuando la muestra no existe en la base online).
+  - **Sin configuración ni claves API**: funciona al instante en local con caché de `SHA-256` por sesión.
 - **Heurística por origen y ejecución**: cualquier app de usuario instalada **fuera de Google Play Store** se marca automáticamente como **sospechosa**; si además está **en ejecución** (primer o segundo plano), escala inmediatamente a **crítico**. Los preloads legítimos de ROM (ej. `Screenrecorder`, `Weather2`) y permisos normales de apps verificadas en Play Store no generan falsos positivos.
 - **3 listas comunitarias online sincronizables en vivo**:
   - **AssoEchap Stalkerware** (spyware y watchware conocidos).
