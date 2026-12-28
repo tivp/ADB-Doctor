@@ -4039,7 +4039,7 @@
       $("btnConnectLbl").textContent = on ? "Desconectar" : "Conectar USB";
       $("btnConnect").title = on ? "Desconectar teléfono USB" : "Conectar teléfono Android por USB";
       updateDeviceHeaderTag();
-      if (!on) { stopLiveLoop(false); lastDeviceOptionsRaw = ""; apkSha256Cache.clear(); }
+      if (!on) { stopLiveLoop(false); lastDeviceOptionsRaw = ""; deviceOptionsSnapshot = null; apkSha256Cache.clear(); }
       updateStatusBar();
       updateEmptyState();
     }
@@ -4646,8 +4646,9 @@
 
     function buildOptionsPlan() {
       const ops = [];
-      if ($("chkDns").checked) {
-        const opt = DNS_OPTIONS.find(o => o.id === selectedDnsId);
+      const useDiff = !!deviceOptionsSnapshot && !isFactoryPresetSelected();
+      const pushDnsOp = (dnsId, nextIdRaw = "") => {
+        const opt = DNS_OPTIONS.find(o => o.id === dnsId);
         if (opt?.id === "keep") {
           ops.push({
             id: "dns:private_dns",
@@ -4660,15 +4661,29 @@
         } else {
           let host = opt?.host || null;
           if (opt?.id === "nextdns") {
-            const raw = $("inpNextDnsId").value.trim().toLowerCase();
+            const raw = String(nextIdRaw || "").trim().toLowerCase();
             if (/^[a-f0-9]{6}$/.test(raw)) host = `${raw}.dns.nextdns.io`;
           }
           if (host) ops.push({ id: "dns:private_dns", label: `DNS privado -> ${host}`, kind: "dns", reversibility: "reversible", changelogDone: `Se activó DNS privado **${host}**`, applyCmd: `settings put global private_dns_mode hostname 2>&1 && settings put global private_dns_specifier ${host} 2>&1 && echo "VIA:dns-ok"` });
         }
+      };
+      if (useDiff) {
+        const snapDns = deviceOptionsSnapshot.dnsId || "keep";
+        const snapNext = deviceOptionsSnapshot.nextDnsId || "";
+        const curChecked = !!$("chkDns")?.checked;
+        const targetDns = curChecked ? selectedDnsId : "keep";
+        const curNext = targetDns === "nextdns" ? ($("inpNextDnsId")?.value || "").trim().toLowerCase() : "";
+        if (targetDns !== snapDns || (targetDns === "nextdns" && curNext !== snapNext)) {
+          pushDnsOp(targetDns, curNext);
+        }
+      } else if ($("chkDns").checked) {
+        pushDnsOp(selectedDnsId, $("inpNextDnsId")?.value || "");
       }
-      for (const a of ANIMATIONS) if (a.checked) {
-        const done = a.value === "0" ? `Se desactivó ${a.name.toLowerCase()}` : a.value === "0.5" ? `Se aceleró ${a.name.toLowerCase()}` : `Se restauró ${a.name.toLowerCase()}`;
-        ops.push({ id: `setting:${a.ns}:${a.key}`, label: `${a.name} -> ${a.value}×`, kind: "setting", reversibility: "reversible", ns: a.ns, key: a.key, fallbackOrig: "1.0", changelogDone: done, applyCmd: `settings put ${a.ns} ${a.key} ${a.value} 2>&1 && echo "VIA:setting-ok"` });
+      for (const a of ANIMATIONS) {
+        const targetVal = useDiff ? (a.checked ? a.value : "1.0") : a.value;
+        if (useDiff ? targetVal === deviceOptionsSnapshot.anim[a.key] : !a.checked) continue;
+        const done = targetVal === "0" ? `Se desactivó ${a.name.toLowerCase()}` : targetVal === "0.5" ? `Se aceleró ${a.name.toLowerCase()}` : `Se restauró ${a.name.toLowerCase()}`;
+        ops.push({ id: `setting:${a.ns}:${a.key}`, label: `${a.name} -> ${targetVal}×`, kind: "setting", reversibility: "reversible", ns: a.ns, key: a.key, fallbackOrig: "1.0", changelogDone: done, applyCmd: `settings put ${a.ns} ${a.key} ${targetVal} 2>&1 && echo "VIA:setting-ok"` });
       }
       const buildSettingOp = item => {
         const optLabel = (item.options.find(o => o.v === item.value) || {}).label || item.value;
@@ -4692,8 +4707,16 @@
           applyCmd
         };
       };
-      for (const s of SCREEN_SETTINGS) if (s.checked) ops.push(buildSettingOp(s));
-      for (const h of HIDDEN_SETTINGS) if (h.checked) ops.push(buildSettingOp(h));
+      for (const s of SCREEN_SETTINGS) {
+        const targetVal = useDiff ? (s.checked ? s.value : s.factoryValue) : s.value;
+        if (useDiff ? targetVal === deviceOptionsSnapshot.screen[s.id] : !s.checked) continue;
+        ops.push(buildSettingOp({ ...s, value: targetVal }));
+      }
+      for (const h of HIDDEN_SETTINGS) {
+        const targetVal = useDiff ? (h.checked ? h.value : h.factoryValue) : h.value;
+        if (useDiff ? targetVal === deviceOptionsSnapshot.hidden[h.id] : !h.checked) continue;
+        ops.push(buildSettingOp({ ...h, value: targetVal }));
+      }
       for (const m of MAINT_TASKS) if (m.checked) ops.push({ id: m.id, label: m.name, kind: "maint", reversibility: "irreversible", changelogDone: `Se ejecutó: ${m.name}`, applyCmd: m.cmd, timeout: m.timeout });
       return ops;
     }
@@ -6036,6 +6059,7 @@
       renderOptionsLists();
     }
     let lastDeviceOptionsRaw = "";
+    let deviceOptionsSnapshot = null;
     function clearOptionsSelection() {
       if ($("chkDns")) $("chkDns").checked = false;
       if ($("dnsCombo")) $("dnsCombo").classList.add("disabled");
@@ -6043,6 +6067,7 @@
       if (deviceConnected && lastDeviceOptionsRaw) {
         applyDeviceOptionsSnapshot(lastDeviceOptionsRaw);
       } else {
+        deviceOptionsSnapshot = null;
         selectedDnsId = "adguard";
         if ($("inpNextDnsId")) { $("inpNextDnsId").value = ""; $("inpNextDnsId").classList.add("hidden"); }
         ANIMATIONS.forEach(a => { a.checked = false; a.value = "0.5"; });
@@ -6055,6 +6080,7 @@
 
     function renderOptionsLists() {
       renderDnsCombo();
+      if ($("dnsCombo") && $("chkDns")) $("dnsCombo").classList.toggle("disabled", !$("chkDns").checked);
       $("inpNextDnsId").classList.toggle("hidden", selectedDnsId !== "nextdns");
       $("animList").innerHTML = ANIMATIONS.map((a, i) => `
         <div class="opt-row" style="align-items:center;justify-content:space-between;">
@@ -6074,11 +6100,47 @@
       $("hiddenList").innerHTML = HIDDEN_SETTINGS.map((h, i) => renderToggleRow(h, i, "hidden")).join("");
       $("maintList").innerHTML = MAINT_TASKS.map((m, i) => `<label class="opt-row"><input type="checkbox" data-maint="${i}" autocomplete="off" ${m.checked ? "checked" : ""}><span>${escHtml(m.name)}<small>${escHtml(m.desc)}</small></span></label>`).join("");
 
-      $("animList").querySelectorAll("input[data-anim]").forEach(cb => { cb.onchange = () => { const i = +cb.dataset.anim; ANIMATIONS[i].checked = cb.checked; $("animList").querySelector(`select[data-anim-sel="${i}"]`).disabled = !cb.checked; updateOptionsStatus(); }; });
+      $("animList").querySelectorAll("input[data-anim]").forEach(cb => {
+        cb.onchange = () => {
+          const i = +cb.dataset.anim;
+          const sel = $("animList").querySelector(`select[data-anim-sel="${i}"]`);
+          ANIMATIONS[i].checked = cb.checked;
+          if (cb.checked && ANIMATIONS[i].value === "1.0") {
+            ANIMATIONS[i].value = "0.5";
+            if (sel) sel.value = "0.5";
+          }
+          if (sel) sel.disabled = !cb.checked;
+          updateOptionsStatus();
+        };
+      });
       $("animList").querySelectorAll("select[data-anim-sel]").forEach(s => { s.onchange = () => { ANIMATIONS[+s.dataset.animSel].value = s.value; updateOptionsStatus(); }; });
-      $("screenList").querySelectorAll("input[data-screen]").forEach(cb => { cb.onchange = () => { const i = +cb.dataset.screen; SCREEN_SETTINGS[i].checked = cb.checked; $("screenList").querySelector(`select[data-screen-sel="${i}"]`).disabled = !cb.checked; updateOptionsStatus(); }; });
+      $("screenList").querySelectorAll("input[data-screen]").forEach(cb => {
+        cb.onchange = () => {
+          const i = +cb.dataset.screen;
+          const sel = $("screenList").querySelector(`select[data-screen-sel="${i}"]`);
+          SCREEN_SETTINGS[i].checked = cb.checked;
+          if (cb.checked && SCREEN_SETTINGS[i].value === SCREEN_SETTINGS[i].factoryValue) {
+            SCREEN_SETTINGS[i].value = SCREEN_SETTINGS[i].tweakValue;
+            if (sel) sel.value = SCREEN_SETTINGS[i].tweakValue;
+          }
+          if (sel) sel.disabled = !cb.checked;
+          updateOptionsStatus();
+        };
+      });
       $("screenList").querySelectorAll("select[data-screen-sel]").forEach(s => { s.onchange = () => { SCREEN_SETTINGS[+s.dataset.screenSel].value = s.value; updateOptionsStatus(); }; });
-      $("hiddenList").querySelectorAll("input[data-hidden]").forEach(cb => { cb.onchange = () => { const i = +cb.dataset.hidden; HIDDEN_SETTINGS[i].checked = cb.checked; $("hiddenList").querySelector(`select[data-hidden-sel="${i}"]`).disabled = !cb.checked; updateOptionsStatus(); }; });
+      $("hiddenList").querySelectorAll("input[data-hidden]").forEach(cb => {
+        cb.onchange = () => {
+          const i = +cb.dataset.hidden;
+          const sel = $("hiddenList").querySelector(`select[data-hidden-sel="${i}"]`);
+          HIDDEN_SETTINGS[i].checked = cb.checked;
+          if (cb.checked && HIDDEN_SETTINGS[i].value === HIDDEN_SETTINGS[i].factoryValue) {
+            HIDDEN_SETTINGS[i].value = HIDDEN_SETTINGS[i].tweakValue;
+            if (sel) sel.value = HIDDEN_SETTINGS[i].tweakValue;
+          }
+          if (sel) sel.disabled = !cb.checked;
+          updateOptionsStatus();
+        };
+      });
       $("hiddenList").querySelectorAll("select[data-hidden-sel]").forEach(s => { s.onchange = () => { HIDDEN_SETTINGS[+s.dataset.hiddenSel].value = s.value; updateOptionsStatus(); }; });
       $("maintList").querySelectorAll("input[data-maint]").forEach(cb => { cb.onchange = () => { MAINT_TASKS[+cb.dataset.maint].checked = cb.checked; updateOptionsStatus(); }; });
       updateOptionsStatus();
@@ -6186,12 +6248,22 @@
         }
       }
 
-      // Mantener TODAS las casillas desmarcadas al sincronizar con el dispositivo
-      if ($("chkDns")) $("chkDns").checked = false;
-      ANIMATIONS.forEach(a => { a.checked = false; });
-      SCREEN_SETTINGS.forEach(s => { s.checked = false; });
-      HIDDEN_SETTINGS.forEach(h => { h.checked = false; });
+      // Marcar automáticamente los ajustes que ya fueron intervenidos (diferentes de fábrica)
+      const dnsIntervened = selectedDnsId !== "keep";
+      if ($("chkDns")) $("chkDns").checked = dnsIntervened;
+      if ($("dnsCombo")) $("dnsCombo").classList.toggle("disabled", !dnsIntervened);
+      ANIMATIONS.forEach(a => { a.checked = a.value !== "1.0"; });
+      SCREEN_SETTINGS.forEach(s => { s.checked = s.value !== s.factoryValue; });
+      HIDDEN_SETTINGS.forEach(h => { h.checked = h.value !== h.factoryValue; });
       MAINT_TASKS.forEach(m => { m.checked = false; });
+
+      deviceOptionsSnapshot = {
+        dnsId: selectedDnsId,
+        nextDnsId: ($("inpNextDnsId")?.value || "").trim().toLowerCase(),
+        anim: Object.fromEntries(ANIMATIONS.map(a => [a.key, a.value])),
+        screen: Object.fromEntries(SCREEN_SETTINGS.map(s => [s.id, s.value])),
+        hidden: Object.fromEntries(HIDDEN_SETTINGS.map(h => [h.id, h.value]))
+      };
     }
     async function syncOptionsFromDevice() {
       if (!deviceConnected) return;
@@ -6373,6 +6445,7 @@
       a.click(); URL.revokeObjectURL(a.href);
     }
     function enforceAllCheckboxesUnselected() {
+      deviceOptionsSnapshot = null;
       selectedPkgs.clear();
       selectedDnsId = "adguard";
       ANIMATIONS.forEach(x => { x.checked = false; x.value = "0.5"; });
@@ -6462,6 +6535,11 @@
     };
     $("btnHaCopyProxy").onclick = () => copyLocalCorsProxyScript();
     $("chkDns").onchange = e => {
+      if (e.target.checked && selectedDnsId === "keep") {
+        selectedDnsId = "adguard";
+        if ($("inpNextDnsId")) $("inpNextDnsId").classList.add("hidden");
+        renderDnsCombo();
+      }
       $("dnsCombo").classList.toggle("disabled", !e.target.checked);
       if (!e.target.checked) closeDnsMenu();
       updateOptionsStatus();
@@ -6473,8 +6551,22 @@
       $("dnsTrigger").setAttribute("aria-expanded", String(!open));
     };
     $("btnMeasureDns").onclick = () => measureDnsLatencies();
-    $("btnToggleAnim").onclick = () => { const all = ANIMATIONS.every(x => x.checked); ANIMATIONS.forEach(x => { x.checked = !all; }); renderOptionsLists(); };
-    $("btnToggleScreen").onclick = () => { const all = SCREEN_SETTINGS.every(x => x.checked); SCREEN_SETTINGS.forEach(x => { x.checked = !all; }); renderOptionsLists(); };
+    $("btnToggleAnim").onclick = () => {
+      const all = ANIMATIONS.every(x => x.checked);
+      ANIMATIONS.forEach(x => {
+        x.checked = !all;
+        if (!all && x.value === "1.0") x.value = "0.5";
+      });
+      renderOptionsLists();
+    };
+    $("btnToggleScreen").onclick = () => {
+      const all = SCREEN_SETTINGS.every(x => x.checked);
+      SCREEN_SETTINGS.forEach(x => {
+        x.checked = !all;
+        if (!all && x.value === x.factoryValue) x.value = x.tweakValue;
+      });
+      renderOptionsLists();
+    };
     async function diagnoseHomeButtonKeys() {
       if (isBusyNow) return;
       if (!deviceConnected && !(await connectDeviceInteractive())) return;
@@ -6571,7 +6663,14 @@
       }
     }
 
-    $("btnToggleHidden").onclick = () => { const all = HIDDEN_SETTINGS.every(x => x.checked); HIDDEN_SETTINGS.forEach(x => { x.checked = !all; }); renderOptionsLists(); };
+    $("btnToggleHidden").onclick = () => {
+      const all = HIDDEN_SETTINGS.every(x => x.checked);
+      HIDDEN_SETTINGS.forEach(x => {
+        x.checked = !all;
+        if (!all && x.value === x.factoryValue) x.value = x.tweakValue;
+      });
+      renderOptionsLists();
+    };
     $("btnOpenNavSettings").onclick = () => openHiddenButtonNavSettings();
     $("btnOpenAssistSettings").onclick = () => openHiddenAssistSettings();
     $("btnDiagHomeBtn").onclick = () => diagnoseHomeButtonKeys();
