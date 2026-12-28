@@ -37,10 +37,10 @@
 - **Adaptado a escritorio y móvil**: layout compacto `100dvh` usable tanto en PC como en pantallas Android sin desbordamientos.
 
 ### 🛡️ Motor Forense y Detección de Amenazas
-- **Puntuación instantánea sin API (`VirusTotal` `0/8`–`8/8` + `Hybrid-Analysis` `0/100`–`100/100`)**:
-  - **`VirusTotal`**: 8 motores locales sin conexión (stalkerware, spyware, adware, origen Play Store, ejecución oculta y permisos) y enlace directo al reporte web por hash **SHA-256** del APK.
-  - **`Hybrid-Analysis`**: estimación conductual local `0/100`–`100/100` con acceso web directo a `/search?query=<sha256>` (evita errores **`404`** cuando la muestra no existe en la base online).
-  - **Sin configuración ni claves API**: funciona al instante en local con caché de `SHA-256` por sesión.
+- **3 columnas complementarias y 100% sin claves API (`Heurística`, `VirusTotal` y `Hybrid-Analysis`)**:
+  - **`Heurística` (`0/8`–`8/8`)**: 8 motores locales de origen, ejecución, permisos y listas IOC (clic abre el desglose en `Propiedades`).
+  - **`VirusTotal` (`0/30`–`30/30`)**: consulta real del hash **SHA-256** del APK contra ~30 motores antivirus mediante **Team Cymru MHR sobre DNS-over-HTTPS** (`dns.google` / `cloudflare-dns.com`) sin claves API ni proxy CORS, con caché local persistente (12 h) y enlace directo al reporte completo en VirusTotal.
+  - **`Hybrid-Analysis` (`0/100`–`100/100`)**: motor conductual real basado en 14 capacidades y permisos invasivos del APK (`BIND_VPN_SERVICE`, `NotificationListener`, `Accessibility`, `DeviceAdmin`, `SMS`, `CallLog`, `Mic+BgLoc`, `BOOT_COMPLETED`, `QUERY_ALL_PACKAGES`, icono oculto), con detalle en tooltip/`Propiedades` y enlace 404-safe a `/search?query=<sha256>`.
 - **Heurística por origen y ejecución**: cualquier app de usuario instalada **fuera de Google Play Store** se marca automáticamente como **sospechosa**; si además está **en ejecución** (primer o segundo plano), escala inmediatamente a **crítico**. Los preloads legítimos de ROM (ej. `Screenrecorder`, `Weather2`) y permisos normales de apps verificadas en Play Store no generan falsos positivos.
 - **3 listas comunitarias online sincronizables en vivo**:
   - **AssoEchap Stalkerware** (spyware y watchware conocidos).
