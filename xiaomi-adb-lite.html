@@ -720,6 +720,15 @@
       margin-right: 6px;
       color: #ececec;
     }
+    .menu-swatch {
+      display: inline-block;
+      width: 14px;
+      height: 12px;
+      flex: 0 0 14px;
+      margin-right: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.38);
+      border-radius: 1px;
+    }
     .menu-arrow {
       display: inline-flex;
       align-items: center;
@@ -3039,17 +3048,60 @@
       if (app.runningState === "bg") return app.runningDetail === "service" ? "2do plano (servicio)" : "2do plano (RAM)";
       return "Detenida";
     }
+    const ROW_COLORS_STORAGE_KEY = "adb_doctor_row_colors_v1";
+    const ROW_COLOR_LEGEND = [
+      { key: "crit", cls: "row-crit", color: "var(--si-crit)", label: "Crítico (amenaza o activa fuera de Play Store)" },
+      { key: "warn", cls: "row-warn", color: "var(--si-warn)", label: "Sospechoso (fuera de Google Play Store)" },
+      { key: "fg", cls: "row-fg", color: "var(--si-fg)", label: "Primer plano activo (pantalla o FGS)" },
+      { key: "user", cls: "row-user", color: "var(--si-user)", label: "App de usuario en segundo plano" },
+      { key: "sys", cls: "row-sys", color: "var(--si-sys)", label: "Proceso del sistema en ejecución" },
+      { key: "threat_disabled", cls: "row-threat-disabled", color: "var(--si-warn-dim)", label: "Amenaza desactivada / suspendida" },
+      { key: "disabled", cls: "row-disabled", color: "#26262c", label: "App desactivada (usuario 0)" }
+    ];
+    function loadRowColorsEnabled() {
+      const def = Object.fromEntries(ROW_COLOR_LEGEND.map(c => [c.key, true]));
+      try {
+        const parsed = JSON.parse(localStorage.getItem(ROW_COLORS_STORAGE_KEY) || "null");
+        if (parsed && typeof parsed === "object") {
+          for (const c of ROW_COLOR_LEGEND) {
+            if (typeof parsed[c.key] === "boolean") def[c.key] = parsed[c.key];
+          }
+        }
+      } catch {}
+      return def;
+    }
+    let rowColorsEnabled = loadRowColorsEnabled();
+    function saveRowColorsEnabled() {
+      try { localStorage.setItem(ROW_COLORS_STORAGE_KEY, JSON.stringify(rowColorsEnabled)); } catch {}
+    }
+    function isRowColorEnabled(key) {
+      return rowColorsEnabled[key] !== false;
+    }
+    function toggleRowColor(key) {
+      rowColorsEnabled[key] = !isRowColorEnabled(key);
+      saveRowColorsEnabled();
+      renderGrid();
+    }
+    function resetRowColors() {
+      for (const c of ROW_COLOR_LEGEND) rowColorsEnabled[c.key] = true;
+      saveRowColorsEnabled();
+      renderGrid();
+    }
+    function applyRowColorFilter(cls) {
+      const entry = ROW_COLOR_LEGEND.find(c => c.cls === cls);
+      return entry && !isRowColorEnabled(entry.key) ? "row-idle" : cls;
+    }
     function rowColorClass(app) {
       if (app.disabled) {
         if (app.riskLevel === "critical" || app.riskLevel === "high" || app.isNonPlaySuspicious || (app.groups && app.groups.includes("online_threat"))) {
-          return "row-threat-disabled";
+          return applyRowColorFilter("row-threat-disabled");
         }
-        return "row-disabled";
+        return applyRowColorFilter("row-disabled");
       }
-      if (app.riskLevel === "critical" || (app.groups && (app.groups.includes("online_threat") || app.groups.includes("running_non_play")))) return "row-crit";
-      if (app.isNonPlaySuspicious || app.riskLevel === "high" || app.riskLevel === "med") return "row-warn";
-      if (app.runningState === "fg") return "row-fg";
-      if (app.runningState === "bg") return app.system ? "row-sys" : "row-user";
+      if (app.riskLevel === "critical" || (app.groups && (app.groups.includes("online_threat") || app.groups.includes("running_non_play")))) return applyRowColorFilter("row-crit");
+      if (app.isNonPlaySuspicious || app.riskLevel === "high" || app.riskLevel === "med") return applyRowColorFilter("row-warn");
+      if (app.runningState === "fg") return applyRowColorFilter("row-fg");
+      if (app.runningState === "bg") return applyRowColorFilter(app.system ? "row-sys" : "row-user");
       return "row-idle";
     }
 
@@ -4883,7 +4935,7 @@
           `<th data-col="${c.id}" class="${thCls(c)}" title="${escHtml(c.fullName)}">${sortMark(c.id)}<span class="hdr-lbl">${escHtml(c.label)}</span><span class="col-resizer" data-resize="${c.id}" aria-hidden="true"></span></th>`
         ).join("")}</tr>`;
         $("gridBody").innerHTML = viewRows.map((r, idx) => {
-          const cls = r.installed ? (r.running ? "row-crit" : "row-warn") : r.disabledHit ? "row-threat-disabled" : "row-idle";
+          const cls = applyRowColorFilter(r.installed ? (r.running ? "row-crit" : "row-warn") : r.disabledHit ? "row-threat-disabled" : "row-idle");
           const sel = selectedPkgs.has(r.pkg) ? " row-selected" : "";
           const stTxt = r.installed ? (r.running ? "Activa en móvil" : "Instalada") : r.disabledHit ? describeExecShort(r.app) : "Firma online";
           const tds = cols.map(c => {
@@ -5327,11 +5379,12 @@
     const MENU_DOT_SVG = '<svg viewBox="0 0 12 12" width="11" height="11" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="2.1"/></svg>';
     const MENU_CHEVRON_SVG = '<svg viewBox="0 0 12 12" width="10" height="10" fill="currentColor" aria-hidden="true"><polygon points="4.0,1.6 8.4,6.0 4.0,10.4 3.2,9.6 6.8,6.0 3.2,2.4"/></svg>';
     const renderMenuMark = m => m === "✓" ? MENU_CHECK_SVG : m === "•" ? MENU_DOT_SVG : escHtml(m || "");
-    function showSubmenuFor(anchorEl, subItems) {
+    function showSubmenuFor(anchorEl, subItemsSource) {
+      const subItems = typeof subItemsSource === "function" ? subItemsSource() : subItemsSource;
       const sub = $("popupSubmenu");
       sub.innerHTML = subItems.map((it, i) => it === "---"
         ? `<div class="sep"></div>`
-        : `<button type="button" data-si="${i}" class="${it.danger ? "danger" : ""}" ${it.disabled ? "disabled" : ""}><span class="menu-item-left"><span class="menu-mark">${renderMenuMark(it.mark)}</span><span>${escHtml(it.label)}</span></span>${it.shortcut ? `<span class="shortcut">${escHtml(it.shortcut)}</span>` : ""}</button>`
+        : `<button type="button" data-si="${i}" class="${it.danger ? "danger" : ""}" ${it.disabled ? "disabled" : ""}><span class="menu-item-left"><span class="menu-mark">${renderMenuMark(it.mark)}</span>${it.swatch ? `<span class="menu-swatch" style="background:${escHtml(it.swatch)}"></span>` : ""}<span>${escHtml(it.label)}</span></span>${it.shortcut ? `<span class="shortcut">${escHtml(it.shortcut)}</span>` : ""}</button>`
       ).join("");
       sub.classList.remove("hidden");
       const ar = anchorEl.getBoundingClientRect();
@@ -5342,7 +5395,17 @@
       sub.style.left = `${left}px`;
       sub.style.top = `${top}px`;
       sub.querySelectorAll("button[data-si]").forEach(b => {
-        b.onclick = () => { const fn = subItems[Number(b.dataset.si)]?.action; closePopupMenu(); fn?.(); };
+        b.onclick = e => {
+          const it = subItems[Number(b.dataset.si)];
+          if (it?.keepOpen) {
+            e.stopPropagation();
+            it.action?.();
+            showSubmenuFor(anchorEl, subItemsSource);
+          } else {
+            closePopupMenu();
+            it?.action?.();
+          }
+        };
       });
     }
     function showPopupMenu(x, y, items) {
@@ -5436,7 +5499,25 @@
           },
           { label: "Actualizar automáticamente", shortcut: "F6", mark: autoRefreshEnabled ? "✓" : "", action: () => toggleAutoRefresh() },
           "---",
-          { label: "Leyenda de colores…", action: () => $("helpDialog").showModal() }
+          {
+            label: "Leyenda de colores",
+            submenu: () => [
+              ...ROW_COLOR_LEGEND.map(c => ({
+                label: c.label,
+                swatch: c.color,
+                mark: isRowColorEnabled(c.key) ? "✓" : "",
+                keepOpen: true,
+                action: () => toggleRowColor(c.key)
+              })),
+              "---",
+              {
+                label: "Activar todos los colores",
+                disabled: ROW_COLOR_LEGEND.every(c => isRowColorEnabled(c.key)),
+                keepOpen: true,
+                action: () => resetRowColors()
+              }
+            ]
+          }
         ],
         tools: [
           { label: "Información del sistema…", action: () => openSysInfoDialog() },
