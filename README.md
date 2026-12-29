@@ -167,6 +167,18 @@ ADB-Doctor/
 
 ---
 
+## Detección automática de enlaces 404 (VirusTotal y Hybrid-Analysis)
+
+Como VirusTotal y Hybrid-Analysis bloquean CORS en el navegador, ADB Doctor incluye un **Cloudflare Worker gratuito** opcional ([`cloudflare-worker.js`](./cloudflare-worker.js)) para comprobar si cada SHA-256 existe antes de abrirlo. Si devuelve **404 / Item not found**, la celda pasa a mostrarse como **texto plano apagado (sin subrayado ni clic)** y queda guardada en caché local.
+
+1. Crea un Worker gratis en [Cloudflare Workers](https://dash.cloudflare.com/) y pega el contenido de `cloudflare-worker.js` (o pulsa **`Copiar código del Worker`** en ADB Doctor → `Herramientas` → `Verificador de enlaces 404 (Worker)…`).
+2. *(Opcional para VirusTotal)* En **Settings → Variables and Secrets** del Worker, añade un secreto llamado **`VT_API_KEY`** con tu clave gratuita de VirusTotal (**Hybrid-Analysis ya funciona sin API key**).
+3. Copia la URL `https://tu-worker.tu-usuario.workers.dev` en ADB Doctor → `Herramientas` → `Verificador de enlaces 404 (Worker)…`, pulsa **`Probar`** y **`Guardar`**.
+
+También puedes marcar o restaurar cualquier enlace manualmente desde **clic derecho → `Estado de enlaces VT/HA`**.
+
+---
+
 <div align="center">
 Hecho con enfoque en claridad, seguridad reversible y control total sobre tu dispositivo Android.
 </div>
